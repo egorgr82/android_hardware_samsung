@@ -15,7 +15,7 @@
 ** limitations under the License.
 */
     {RIL_OEM_REQUEST_BASE, NULL}, // RIL_OEM_REQUEST_BASE should be defined as 10000 in ril.h
-    {10001, NULL},
+    {10001, radio::dialResponse}, // DIAL_EMERGENCY_CALL on the Exynos XMM libsec-ril
     {RIL_REQUEST_GET_CELL_BROADCAST_CONFIG, NULL},
     {10003, NULL},
     {10004, NULL},

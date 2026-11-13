@@ -919,11 +919,47 @@ Return<void> RadioImpl::getCurrentCalls(int32_t serial) {
     return Void();
 }
 
+/*
+ * Samsung libsec-ril (Galaxy S5 Exynos, XMM6360) places a plain DIAL as a
+ * normal call, which the modem rejects without a SIM. Emergency numbers have
+ * to go through its own request 10001 (DIAL_EMERGENCY_CALL, same RIL_Dial
+ * payload). The old Samsung Java RIL class used to pick it; in Pie the HAL
+ * dial() carries no emergency flag, so recognise the number here.
+ */
+#define SAMSUNG_REQUEST_DIAL_EMERGENCY_CALL 10001
+
+static bool numberInList(const char *number, const char *list) {
+    size_t len = strlen(number);
+    const char *p = list;
+    while (p && *p) {
+        const char *end = strchr(p, ',');
+        size_t n = end ? (size_t) (end - p) : strlen(p);
+        if (n == len && strncmp(p, number, n) == 0) return true;
+        p = end ? end + 1 : NULL;
+    }
+    return false;
+}
+
+static bool isSamsungEmergencyNumber(const char *address) {
+    if (address == NULL || *address == '\0') return false;
+    static const char *defaults = "112,911,000,08,110,118,119,999,101,102,103,104";
+    if (numberInList(address, defaults)) return true;
+    static const char *props[] = { "ril.ecclist", "ril.ecclist_net", "ro.ril.ecclist" };
+    char value[PROPERTY_VALUE_MAX];
+    for (size_t i = 0; i < sizeof(props) / sizeof(props[0]); i++) {
+        if (property_get(props[i], value, "") > 0 && numberInList(address, value)) return true;
+    }
+    return false;
+}
+
 Return<void> RadioImpl::dial(int32_t serial, const Dial& dialInfo) {
 #if VDBG
     RLOGD("dial: serial %d", serial);
 #endif
-    RequestInfo *pRI = android::addRequestToList(serial, mSlotId, RIL_REQUEST_DIAL);
+    int request = isSamsungEmergencyNumber(dialInfo.address.c_str()) ?
+            SAMSUNG_REQUEST_DIAL_EMERGENCY_CALL : RIL_REQUEST_DIAL;
+    if (request != RIL_REQUEST_DIAL) RLOGI("dial: emergency number, using request %d", request);
+    RequestInfo *pRI = android::addRequestToList(serial, mSlotId, request);
     if (pRI == NULL) {
         return Void();
     }
@@ -954,7 +990,7 @@ Return<void> RadioImpl::dial(int32_t serial, const Dial& dialInfo) {
         dial.uusInfo = &uusInfo;
     }
 
-    CALL_ONREQUEST(RIL_REQUEST_DIAL, &dial, sizeOfDial, pRI, mSlotId);
+    CALL_ONREQUEST(request, &dial, sizeOfDial, pRI, mSlotId);
 
     memsetAndFreeStrings(2, dial.address, uusInfo.uusData);
 
