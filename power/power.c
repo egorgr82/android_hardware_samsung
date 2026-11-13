@@ -72,6 +72,41 @@ enum power_profile_e {
 
 static enum power_profile_e current_power_profile = PROFILE_BALANCED;
 
+/*
+ * Exynos5422 tunables set per profile. Each is only written where its node
+ * exists, so other devices using this HAL are unaffected.
+ *
+ * IPA (thermal power allocator) target temperature: the stock ROM moved it
+ * at runtime (Samsung SSRM); left at the device tree value of 50 C the SoC
+ * was clamped to its minimum clocks whenever it was warm. Measured on the
+ * SM-G900H (3DMark Sling Shot physics): 50 C 913, 60 C 1198, 70 C 1272, with
+ * peaks of 73/87/90 C.
+ *
+ * Touch input booster level: level 2 raises MIF/INT and both clusters while
+ * a finger is down (Settings list scroll jank 59 -> 42 %).
+ *
+ * Mali minimum clock: the Mali DVFS re-evaluates every 100 ms and left the
+ * GPU at 100 MHz while scrolling. A 266 MHz floor cut jank further (launcher
+ * 57 -> 48 %, shade 85 -> 70 %) at no measurable cost: the GPU still powers
+ * down between frames. -1 removes the lock.
+ *
+ * HMP up/down migration thresholds: with the kernel default 700/256 the
+ * launcher's UI threads stayed on the little cluster while scrolling;
+ * 500/200 cut launcher jank 48 -> 39 % (p50 13 -> 8 ms) at no measurable
+ * power cost. Set here rather than from init: a write from init.power.rc
+ * on boot was back at 700/256 by the time the boot completed.
+ */
+static const struct {
+    const char *path;
+    const char *value[PROFILE_MAX];
+} profile_tunables[] = {
+    { "/sys/power/ipa/control_temp", { "50", "60", "70" } },
+    { "/sys/class/input_booster/touch/level", { "0", "2", "2" } },
+    { "/sys/devices/11800000.mali/dvfs_min_lock", { "-1", "266", "350" } },
+    { "/sys/kernel/hmp/up_threshold", { "700", "500", "500" } },
+    { "/sys/kernel/hmp/down_threshold", { "256", "200", "200" } },
+};
+
 // Custom Lineage hints
 const static power_hint_t POWER_HINT_CPU_BOOST = (power_hint_t)0x00000110;
 const static power_hint_t POWER_HINT_SET_PROFILE = (power_hint_t)0x00000111;
@@ -214,6 +249,15 @@ static void send_boostpulse(int boostpulse_fd)
  *** POWER FUNCTIONS
  **********************************************************/
 
+static void set_profile_tunables(int profile)
+{
+    for (size_t i = 0; i < sizeof(profile_tunables) / sizeof(profile_tunables[0]); i++) {
+        if (access(profile_tunables[i].path, W_OK) == 0) {
+            sysfs_write(profile_tunables[i].path, (char *) profile_tunables[i].value[profile]);
+        }
+    }
+}
+
 static void set_power_profile(struct samsung_power_module *samsung_pwr,
                               int profile)
 {
@@ -250,6 +294,7 @@ static void set_power_profile(struct samsung_power_module *samsung_pwr,
             return;
     }
 
+    set_profile_tunables(profile);
     current_power_profile = profile;
 }
 
@@ -381,6 +426,9 @@ static void samsung_power_init(struct power_module *module)
     samsung_pwr->touchscreen_power_path = NULL;
     samsung_pwr->touchkey_power_path = NULL;
     init_touch_input_power_path(samsung_pwr);
+
+    // Start in the balanced profile until the framework picks one
+    set_profile_tunables(current_power_profile);
 
     ALOGI("Initialized settings:");
     char max_freqs[PATH_MAX];
