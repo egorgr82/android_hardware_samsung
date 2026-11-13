@@ -814,11 +814,35 @@ Return<void> RadioImpl::getIccCardStatus(int32_t serial) {
     return Void();
 }
 
+/*
+ * Keyguard queries the remaining PIN/PUK attempts by sending an empty code.
+ * AOSP RILs answer without counting it, the Samsung libsec-ril counts it as a
+ * wrong code: every SIM PIN/PUK screen used up several attempts on its own.
+ * Never pass an empty code to the modem; report "attempts unknown" instead.
+ */
+static bool rejectEmptySimCode(int32_t serial, const hidl_string& code,
+        const sp<IRadioResponse>& response, int which) {
+    if (code.size() != 0 || response == NULL) return false;
+    RLOGW("Empty SIM code (request %d) not sent to the modem", which);
+    RadioResponseInfo info = {};
+    info.type = RadioResponseType::SOLICITED;
+    info.serial = serial;
+    info.error = RadioError::PASSWORD_INCORRECT;
+    switch (which) {
+        case RIL_REQUEST_ENTER_SIM_PIN: response->supplyIccPinForAppResponse(info, -1); break;
+        case RIL_REQUEST_ENTER_SIM_PUK: response->supplyIccPukForAppResponse(info, -1); break;
+        case RIL_REQUEST_ENTER_SIM_PIN2: response->supplyIccPin2ForAppResponse(info, -1); break;
+        case RIL_REQUEST_ENTER_SIM_PUK2: response->supplyIccPuk2ForAppResponse(info, -1); break;
+    }
+    return true;
+}
+
 Return<void> RadioImpl::supplyIccPinForApp(int32_t serial, const hidl_string& pin,
         const hidl_string& aid) {
 #if VDBG
     RLOGD("supplyIccPinForApp: serial %d", serial);
 #endif
+    if (rejectEmptySimCode(serial, pin, mRadioResponse, RIL_REQUEST_ENTER_SIM_PIN)) return Void();
     dispatchStrings(serial, mSlotId, RIL_REQUEST_ENTER_SIM_PIN, true,
             2, pin.c_str(), aid.c_str());
     return Void();
@@ -829,6 +853,7 @@ Return<void> RadioImpl::supplyIccPukForApp(int32_t serial, const hidl_string& pu
 #if VDBG
     RLOGD("supplyIccPukForApp: serial %d", serial);
 #endif
+    if (rejectEmptySimCode(serial, puk, mRadioResponse, RIL_REQUEST_ENTER_SIM_PUK)) return Void();
     dispatchStrings(serial, mSlotId, RIL_REQUEST_ENTER_SIM_PUK, true,
             3, puk.c_str(), pin.c_str(), aid.c_str());
     return Void();
@@ -839,6 +864,7 @@ Return<void> RadioImpl::supplyIccPin2ForApp(int32_t serial, const hidl_string& p
 #if VDBG
     RLOGD("supplyIccPin2ForApp: serial %d", serial);
 #endif
+    if (rejectEmptySimCode(serial, pin2, mRadioResponse, RIL_REQUEST_ENTER_SIM_PIN2)) return Void();
     dispatchStrings(serial, mSlotId, RIL_REQUEST_ENTER_SIM_PIN2, true,
             2, pin2.c_str(), aid.c_str());
     return Void();
@@ -849,6 +875,7 @@ Return<void> RadioImpl::supplyIccPuk2ForApp(int32_t serial, const hidl_string& p
 #if VDBG
     RLOGD("supplyIccPuk2ForApp: serial %d", serial);
 #endif
+    if (rejectEmptySimCode(serial, puk2, mRadioResponse, RIL_REQUEST_ENTER_SIM_PUK2)) return Void();
     dispatchStrings(serial, mSlotId, RIL_REQUEST_ENTER_SIM_PUK2, true,
             3, puk2.c_str(), pin2.c_str(), aid.c_str());
     return Void();
