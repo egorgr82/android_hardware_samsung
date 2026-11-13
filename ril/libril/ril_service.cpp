@@ -2819,8 +2819,40 @@ int radio::getIccCardStatusResponse(int slotId,
         RadioResponseInfo responseInfo = {};
         populateResponseInfo(responseInfo, serial, responseType, e);
         CardStatus cardStatus = {};
+        RIL_CardStatus_v6 v6 = {};
+        /*
+         * The Android 6 libsec-ril (Galaxy S5 Exynos) appends five ints to
+         * every RIL_AppStatus (PIN/PUK retry counters): 440 bytes instead of
+         * 280. Copy the standard part of each entry.
+         */
+        struct SamsungAppStatus {
+            RIL_AppStatus base;
+            int retries[5];
+        };
+        struct SamsungCardStatus {
+            RIL_CardState card_state;
+            RIL_PinState universal_pin_state;
+            int gsm_umts_subscription_app_index;
+            int cdma_subscription_app_index;
+            int ims_subscription_app_index;
+            int num_applications;
+            SamsungAppStatus applications[RIL_CARD_MAX_APPS];
+        };
+        if (response != NULL && responseLen == sizeof(SamsungCardStatus)) {
+            const SamsungCardStatus *sec = (const SamsungCardStatus *) response;
+            v6.card_state = sec->card_state;
+            v6.universal_pin_state = sec->universal_pin_state;
+            v6.gsm_umts_subscription_app_index = sec->gsm_umts_subscription_app_index;
+            v6.cdma_subscription_app_index = sec->cdma_subscription_app_index;
+            v6.ims_subscription_app_index = sec->ims_subscription_app_index;
+            v6.num_applications = sec->num_applications;
+            for (int i = 0; i < RIL_CARD_MAX_APPS; i++)
+                v6.applications[i] = sec->applications[i].base;
+            response = &v6;
+            responseLen = sizeof(v6);
+        }
         if (response == NULL || responseLen != sizeof(RIL_CardStatus_v6)) {
-            RLOGE("getIccCardStatusResponse: Invalid response");
+            RLOGE("getIccCardStatusResponse: Invalid response (len %zu)", responseLen);
             if (e == RIL_E_SUCCESS) responseInfo.error = RadioError::INVALID_RESPONSE;
         } else {
             RIL_CardStatus_v6 *p_cur = ((RIL_CardStatus_v6 *) response);
