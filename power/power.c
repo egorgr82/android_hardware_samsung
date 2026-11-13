@@ -508,7 +508,9 @@ static void samsung_power_hint(struct power_module *module,
             break;
         case POWER_HINT_SET_PROFILE:
             ALOGV("%s: POWER_HINT_SET_PROFILE", __func__);
-            int profile = *((intptr_t *)data);
+            // android.hardware.power@1.0-impl passes NULL for a value of 0,
+            // which is PROFILE_POWER_SAVE
+            int profile = data ? *((int32_t *)data) : 0;
             set_power_profile(samsung_pwr, profile);
             break;
         case POWER_HINT_DISABLE_TOUCH:
