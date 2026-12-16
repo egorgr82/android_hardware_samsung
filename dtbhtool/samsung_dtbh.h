@@ -26,11 +26,11 @@
 #if 0 // DUMMY
 #define DTBH_MAGIC         "DTBH"
 #define DTBH_VERSION       2
-#define DTBH_PLATFORM      "k3g"
-#define DTBH_SUBTYPE       "k3g_eur_open"
+#define DTBH_PLATFORM      "slte"
+#define DTBH_SUBTYPE       "slte_eur_open"
 /* Hardcoded entry */
-#define DTBH_PLATFORM_CODE 0x1e92
-#define DTBH_SUBTYPE_CODE  0x7d64f612
+#define DTBH_PLATFORM_CODE 0x32a3
+#define DTBH_SUBTYPE_CODE  0x36d0a7a1
 
 /* DTBH_MAGIC + DTBH_VERSION + DTB counts */
 #define DT_HEADER_PHYS_SIZE 12
