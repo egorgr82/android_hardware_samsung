@@ -277,16 +277,22 @@ static void set_power_profile(struct samsung_power_module *samsung_pwr,
             cpu_interactive_read(HISPEED_FREQ_PATH, samsung_pwr->hispeed_freqs);
             // Limit to hispeed freq
             cpu_sysfs_write(MAX_FREQ_PATH, samsung_pwr->hispeed_freqs);
+            sysfs_write((char *) "/sys/power/cpufreq_max_limit", (char *) "1000000");
+            sysfs_write("/sys/power/enable_dm_hotplug", (char *) "0"); sysfs_write("/sys/devices/system/cpu/cpu4/online", (char *) "0"); sysfs_write("/sys/devices/system/cpu/cpu5/online", (char *) "0"); sysfs_write("/sys/devices/system/cpu/cpu6/online", (char *) "0"); sysfs_write("/sys/devices/system/cpu/cpu7/online", (char *) "0");
             ALOGV("%s: set powersave mode", __func__);
             break;
         case PROFILE_BALANCED:
             // Restore normal max freq
             cpu_sysfs_write(MAX_FREQ_PATH, samsung_pwr->max_freqs);
+            sysfs_write((char *) "/sys/power/cpufreq_max_limit", (char *) "1800000");
+            sysfs_write("/sys/power/enable_dm_hotplug", (char *) "1");
             ALOGV("%s: set balanced mode", __func__);
             break;
         case PROFILE_HIGH_PERFORMANCE:
             // Restore normal max freq
             cpu_sysfs_write(MAX_FREQ_PATH, samsung_pwr->max_freqs);
+            sysfs_write((char *) "/sys/power/cpufreq_max_limit", (char *) "1800000");
+            sysfs_write("/sys/power/enable_dm_hotplug", (char *) "1");
             ALOGV("%s: set performance mode", __func__);
             break;
         default:
